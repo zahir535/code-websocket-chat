@@ -67,27 +67,32 @@ export default function() {
       console.error(`[${username}] Error:`, e);
     });
 
-    sleep(0.5);
+    // Send multiple messages using setTimeout
+    const msgCount = Math.floor(Math.random() * 3) + 2; // 2-4 messages
+    let delay = 300;
 
-    // Send multiple messages
-    const msgCount = Math.floor(Math.random() * 4) + 2;
     for (let i = 0; i < msgCount; i++) {
-      const content = `${getRandomMessage()} (${i})`;
-      const msg = {
-        type: 'chat',
-        content: content,
-        sender: username,
-      };
+      socket.setTimeout(function() {
+        const content = `${getRandomMessage()} (${i})`;
+        const msg = {
+          type: 'chat',
+          content: content,
+          sender: username,
+        };
 
-      sentTimes.set(content, Date.now());
-      socket.send(JSON.stringify(msg));
-      messagesSent.add(1);
+        sentTimes.set(content, Date.now());
+        socket.send(JSON.stringify(msg));
+        messagesSent.add(1);
+      }, delay);
 
-      sleep(Math.random() * 0.5 + 0.3);
+      delay += 200 + Math.random() * 300; // 0.2-0.5s between messages
     }
 
-    sleep(Math.random() * 2 + 1);
-    socket.close();
+    // Close after messages are sent and received
+    const closeDelay = delay + 2000 + Math.random() * 3000; // 2-5s after last message
+    socket.setTimeout(function() {
+      socket.close();
+    }, closeDelay);
   });
 
   const connected = check(res, {
@@ -100,5 +105,5 @@ export default function() {
     connectionErrors.add(1);
   }
 
-  sleep(0.5);
+  sleep(8); // Wait for WebSocket session to complete (up to 7s max + buffer)
 }

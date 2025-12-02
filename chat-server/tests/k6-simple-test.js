@@ -22,13 +22,16 @@ export default function() {
   const url = `ws://localhost:9001/?username=${username}`;
 
   const res = ws.connect(url, function(socket) {
+    let messageCount = 0;
+
     socket.on('open', function() {
       console.log(`[${username}] Connected`);
     });
 
     socket.on('message', function(data) {
       const message = JSON.parse(data);
-      console.log(`[${username}] Received: ${message.type} - ${message.content}`);
+      messageCount++;
+      console.log(`[${username}] Received (${messageCount}): ${message.type}`);
     });
 
     socket.on('error', function(e) {
@@ -36,29 +39,46 @@ export default function() {
     });
 
     socket.on('close', function() {
-      console.log(`[${username}] Disconnected`);
+      console.log(`[${username}] Disconnected. Total messages: ${messageCount}`);
     });
 
-    // Wait for connection
-    sleep(0.5);
-
-    // Send a few messages
-    for (let i = 0; i < 3; i++) {
+    // Send messages using setTimeout to allow event loop to process
+    socket.setTimeout(function() {
       const chatMessage = {
         type: 'chat',
         content: getRandomMessage(),
         sender: username,
       };
       socket.send(JSON.stringify(chatMessage));
-      sleep(1);
-    }
+    }, 500);
 
-    socket.close();
+    socket.setTimeout(function() {
+      const chatMessage = {
+        type: 'chat',
+        content: getRandomMessage(),
+        sender: username,
+      };
+      socket.send(JSON.stringify(chatMessage));
+    }, 1500);
+
+    socket.setTimeout(function() {
+      const chatMessage = {
+        type: 'chat',
+        content: getRandomMessage(),
+        sender: username,
+      };
+      socket.send(JSON.stringify(chatMessage));
+    }, 2500);
+
+    // Close after 5 seconds to allow messages to be received
+    socket.setTimeout(function() {
+      socket.close();
+    }, 5000);
   });
 
   check(res, {
     'connected successfully': (r) => r && r.status === 101,
   });
 
-  sleep(1);
+  sleep(6); // Wait for WebSocket session to complete
 }

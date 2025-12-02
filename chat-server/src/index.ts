@@ -162,9 +162,12 @@ app.ws("/*", {
   close: (ws, code) => {
     const userData = ws.getUserData() as ClientData;
 
-    clientManager.broadcastUserLeave(userData.username);
+    // Remove client first to avoid sending to closed connection
     clientManager.removeClient(userData.id);
     rateLimiter.resetClient(userData.id);
+
+    // Then broadcast leave message to remaining clients
+    clientManager.broadcastUserLeave(userData.username);
 
     console.log(
       `Client disconnected: ${userData.id} (${userData.username}) - Code: ${code}`

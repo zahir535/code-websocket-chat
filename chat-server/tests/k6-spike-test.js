@@ -46,18 +46,21 @@ export default function() {
       connectionErrors.add(1);
     });
 
-    // Quick interaction
-    sleep(0.3);
+    // Send message after short delay
+    socket.setTimeout(function() {
+      const msg = {
+        type: 'chat',
+        content: getRandomMessage(),
+        sender: username,
+      };
+      socket.send(JSON.stringify(msg));
+    }, 300);
 
-    const msg = {
-      type: 'chat',
-      content: getRandomMessage(),
-      sender: username,
-    };
-    socket.send(JSON.stringify(msg));
-
-    sleep(Math.random() * 2 + 0.5);
-    socket.close();
+    // Close after 3-5 seconds
+    const closeDelay = 3000 + Math.random() * 2000; // 3-5s
+    socket.setTimeout(function() {
+      socket.close();
+    }, closeDelay);
   });
 
   const connected = check(res, {
@@ -70,5 +73,5 @@ export default function() {
     connectionErrors.add(1);
   }
 
-  sleep(0.5);
+  sleep(6); // Wait for WebSocket session to complete (up to 5s + buffer)
 }

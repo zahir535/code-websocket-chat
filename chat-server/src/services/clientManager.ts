@@ -81,6 +81,7 @@ export class ClientManager {
   broadcast(message: ChatMessage, excludeClientId?: string): number {
     let sentCount = 0;
     const serialized = MessageParser.serializeMessage(message);
+    const failedClients: string[] = [];
 
     this.clients.forEach((ws, clientId) => {
       if (excludeClientId && clientId === excludeClientId) {
@@ -92,7 +93,14 @@ export class ClientManager {
         sentCount++;
       } catch (error) {
         console.error(`Error broadcasting to client ${clientId}:`, error);
+        failedClients.push(clientId);
       }
+    });
+
+    // Clean up failed clients (they're likely closed)
+    failedClients.forEach((clientId) => {
+      this.clients.delete(clientId);
+      console.log(`Removed stale client: ${clientId}`);
     });
 
     return sentCount;

@@ -68,7 +68,6 @@ export default function() {
   const res = ws.connect(url, params, function(socket) {
     let messageCount = 0;
     let welcomeReceived = false;
-    let rateLimitReceived = false;
     const sentMessageTimestamps = new Map();
 
     socket.on('open', function() {
@@ -96,14 +95,11 @@ export default function() {
         // Track welcome message
         if (message.type === 'system' && message.content.includes('Welcome')) {
           welcomeReceived = true;
-          console.log(`[${username}] Received welcome: ${message.content}`);
         }
 
         // Track rate limiting
         if (message.type === 'system' && message.content.includes('Rate limit exceeded')) {
-          rateLimitReceived = true;
           rateLimitHit.add(1);
-          console.log(`[${username}] Rate limited: ${message.content}`);
         }
 
         // Calculate latency for own chat messages
@@ -130,66 +126,75 @@ export default function() {
 
     socket.on('close', function() {
       console.log(`[${username}] Disconnected. Received ${messageCount} messages`);
-
-      check(messageCount, {
-        'received at least one message': (count) => count >= 1,
-        'received welcome message': () => welcomeReceived,
-      });
     });
 
-    // Wait for welcome message
-    sleep(0.5);
-
-    // Simulate normal user behavior - send random messages
-    const messagesToSend = Math.floor(Math.random() * 5) + 3; // 3-7 messages
+    // Send messages using setTimeout to allow event loop to process messages
+    const messagesToSend = Math.floor(Math.random() * 3) + 2; // 2-4 messages
+    let delay = 300; // Start after 300ms
 
     for (let i = 0; i < messagesToSend; i++) {
-      const messageContent = `${getRandomMessage()} (msg ${i + 1})`;
-      const chatMessage = {
-        type: 'chat',
-        content: messageContent,
-        sender: username,
-      };
+      socket.setTimeout(function() {
+        const messageContent = `${getRandomMessage()} (msg ${i + 1})`;
+        const chatMessage = {
+          type: 'chat',
+          content: messageContent,
+          sender: username,
+        };
 
-      sentMessageTimestamps.set(messageContent, Date.now());
-      socket.send(JSON.stringify(chatMessage));
-      messagesSent.add(1);
+        sentMessageTimestamps.set(messageContent, Date.now());
+        socket.send(JSON.stringify(chatMessage));
+        messagesSent.add(1);
+      }, delay);
 
-      // Random sleep between messages (0.5s - 2s)
-      sleep(Math.random() * 1.5 + 0.5);
+      delay += 200 + Math.random() * 300; // 200-500ms between messages
     }
 
     // Occasionally send typing indicator
-    if (Math.random() > 0.5) {
-      const typingMessage = {
-        type: 'typing',
-        content: 'typing...',
-        sender: username,
-      };
-      socket.send(JSON.stringify(typingMessage));
-      messagesSent.add(1);
-      sleep(0.5);
+    if (Math.random() > 0.7) {
+      socket.setTimeout(function() {
+        const typingMessage = {
+          type: 'typing',
+          content: 'typing...',
+          sender: username,
+        };
+        socket.send(JSON.stringify(typingMessage));
+        messagesSent.add(1);
+      }, delay);
+      delay += 200;
     }
 
     // 20% of users test rate limiting by sending messages rapidly
     if (Math.random() > 0.8) {
       console.log(`[${username}] Testing rate limiting...`);
-      for (let i = 0; i < 15; i++) {
-        const msg = {
-          type: 'chat',
-          content: `Rate limit test ${i}`,
-          sender: username,
-        };
-        socket.send(JSON.stringify(msg));
-        messagesSent.add(1);
-        sleep(0.05); // Very short delay
-      }
+      socket.setTimeout(function() {
+        for (let i = 0; i < 15; i++) {
+          socket.setTimeout(function() {
+            const msg = {
+              type: 'chat',
+              content: `Rate limit test ${i}`,
+              sender: username,
+            };
+            socket.send(JSON.stringify(msg));
+            messagesSent.add(1);
+          }, Math.max(1, i * 30)); // 30ms between rapid messages, minimum 1ms
+        }
+      }, delay);
+      delay += 500;
     }
 
-    // Stay connected for a bit to receive other users' messages
-    sleep(Math.random() * 3 + 1); // 1-4 seconds
+    // Validate and close after allowing time for messages
+    socket.setTimeout(function() {
+      const validationResults = check(messageCount, {
+        'received at least one message': (count) => count >= 1,
+        'received welcome message': () => welcomeReceived,
+      });
 
-    socket.close();
+      if (!validationResults) {
+        console.error(`[${username}] Validation failed: messageCount=${messageCount}, welcomeReceived=${welcomeReceived}`);
+      }
+
+      socket.close();
+    }, Math.max(delay + 2000, 4000)); // At least 4 seconds, or 2s after last message
   });
 
   // Check connection success
@@ -204,5 +209,5 @@ export default function() {
     console.error(`[${username}] Failed to connect. Status: ${res ? res.status : 'undefined'}`);
   }
 
-  sleep(1);
+  sleep(5); // Wait for WebSocket session to complete
 }
